@@ -60,6 +60,14 @@ class LockMode(IntEnum):
     LOCKED = 2
 
 
+# Display label for each LockMode, as returned by Lock.lock_mode.
+LOCK_MODE_LABELS: dict[LockMode, str] = {
+    LockMode.NORMAL: "Normal",
+    LockMode.PASSAGE: "Passage",
+    LockMode.LOCKED: "Locked",
+}
+
+
 class DoorState(str, Enum):
     """Door state values from API doorState or legacy sensorState attributes."""
 
