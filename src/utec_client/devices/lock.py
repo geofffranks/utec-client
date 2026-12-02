@@ -2,6 +2,7 @@
 
 from .device import BaseDevice
 from .device_const import (
+    LOCK_MODE_LABELS,
     DeviceCapability,
     DeviceCategory,
     DeviceCommand,
@@ -54,12 +55,7 @@ class Lock(BaseDevice):
     def lock_mode(self) -> str | None:
         """Get the current lock mode."""
         state = self._get_state_value(DeviceCapability.LOCK, "lockMode")
-        lock_mode_map = {
-            LockMode.NORMAL: "Normal",
-            LockMode.PASSAGE: "Passage",
-            LockMode.LOCKED: "Locked",
-        }
-        return lock_mode_map.get(state)
+        return LOCK_MODE_LABELS.get(state)
 
     @property
     def is_locked(self) -> bool:
@@ -110,4 +106,24 @@ class Lock(BaseDevice):
     async def unlock(self) -> None:
         """Unlock the device."""
         command = DeviceCommand(capability=DeviceCapability.LOCK, name="unlock")
+        await self.send_command(command)
+
+    async def set_mode(self, mode: LockMode) -> None:
+        """Set the lock's working mode (Normal, Passage or Locked).
+
+        Sends the OpenAPI st.lock command setMode with arguments {"mode": 0|1|2}.
+
+        Raises:
+            ValueError: If mode is not a LockMode member. Plain ints, bools
+                and floats are rejected even when they equal a valid mode.
+            DeviceError: If sending the command fails.
+
+        """
+        if not isinstance(mode, LockMode):
+            raise ValueError(f"mode must be a LockMode member, got {mode!r}")
+        command = DeviceCommand(
+            capability=DeviceCapability.LOCK,
+            name="setMode",
+            arguments={"mode": int(mode)},
+        )
         await self.send_command(command)

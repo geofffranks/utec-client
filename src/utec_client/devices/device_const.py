@@ -1,7 +1,9 @@
 """Device types and constants for U-Home API devices."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum, IntEnum
+from types import MappingProxyType
 from typing import Any
 
 
@@ -58,6 +60,17 @@ class LockMode(IntEnum):
     NORMAL = 0
     PASSAGE = 1
     LOCKED = 2
+
+
+# Label for each LockMode, as returned by Lock.lock_mode. Read-only because
+# every Lock shares it.
+LOCK_MODE_LABELS: Mapping[LockMode, str] = MappingProxyType(
+    {
+        LockMode.NORMAL: "Normal",
+        LockMode.PASSAGE: "Passage",
+        LockMode.LOCKED: "Locked",
+    }
+)
 
 
 class DoorState(str, Enum):

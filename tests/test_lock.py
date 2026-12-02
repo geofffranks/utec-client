@@ -1,8 +1,12 @@
 """Tests for Lock device."""
 
+from unittest.mock import AsyncMock
+
 import pytest
 
+from utec_client.devices.device_const import LOCK_MODE_LABELS, LockMode
 from utec_client.devices.lock import Lock
+from utec_client.exceptions import DeviceError
 
 
 @pytest.fixture
@@ -180,6 +184,68 @@ def test_lock_mode_mapping(lock, raw_value, expected):
 def test_lock_mode_returns_none_when_missing(lock):
     lock._state_data = {"states": []}
     assert lock.lock_mode is None
+
+
+def test_lock_mode_labels_is_read_only():
+    with pytest.raises(TypeError):
+        LOCK_MODE_LABELS[LockMode.NORMAL] = "Changed"
+    with pytest.raises(TypeError):
+        del LOCK_MODE_LABELS[LockMode.NORMAL]
+    assert LOCK_MODE_LABELS[LockMode.NORMAL] == "Normal"
+
+
+def test_lock_mode_labels_cover_every_mode():
+    assert set(LOCK_MODE_LABELS) == set(LockMode)
+
+
+# set_mode
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "mode, value",
+    [
+        (LockMode.NORMAL, 0),
+        (LockMode.PASSAGE, 1),
+        (LockMode.LOCKED, 2),
+    ],
+)
+async def test_set_mode_sends_set_mode_command(lock, mock_api, mode, value):
+    await lock.set_mode(mode)
+    mock_api.send_command.assert_awaited_once_with(
+        lock.device_id, "st.lock", "setMode", {"mode": value}
+    )
+
+
+@pytest.mark.asyncio
+async def test_set_mode_payload_matches_openapi(lock, mock_api):
+    """The command must match the OpenAPI 'Lock Mode Setting' example.
+
+    https://doc.api.u-tec.com/ -> Device Control Command -> Lock Mode Setting
+    """
+    lock.send_command = AsyncMock(wraps=lock.send_command)
+    await lock.set_mode(LockMode.PASSAGE)
+
+    assert lock.send_command.await_args.args[0].to_dict() == {
+        "capability": "st.lock",
+        "name": "setMode",
+        "arguments": {"mode": 1},
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", [1, True, 1.0, "Passage", None, 3])
+async def test_set_mode_rejects_non_lockmode(lock, mock_api, mode):
+    with pytest.raises(ValueError, match="must be a LockMode member"):
+        await lock.set_mode(mode)
+    mock_api.send_command.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_set_mode_wraps_failure_as_device_error(lock, mock_api):
+    mock_api.send_command.side_effect = RuntimeError("boom")
+    with pytest.raises(DeviceError, match="boom"):
+        await lock.set_mode(LockMode.NORMAL)
 
 
 # is_jammed
