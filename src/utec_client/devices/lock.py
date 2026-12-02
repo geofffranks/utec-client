@@ -114,11 +114,13 @@ class Lock(BaseDevice):
         Sends the OpenAPI st.lock command setMode with arguments {"mode": 0|1|2}.
 
         Raises:
-            ValueError: If mode is not a valid LockMode value.
+            ValueError: If mode is not a LockMode member. Plain ints, bools
+                and floats are rejected even when they equal a valid mode.
             DeviceError: If sending the command fails.
 
         """
-        mode = LockMode(mode)
+        if not isinstance(mode, LockMode):
+            raise ValueError(f"mode must be a LockMode member, got {mode!r}")
         command = DeviceCommand(
             capability=DeviceCapability.LOCK,
             name="setMode",
