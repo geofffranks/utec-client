@@ -1,5 +1,6 @@
 """Api class for Uhome/Utec API."""
 
+import asyncio
 import json
 import logging
 from enum import Enum
@@ -13,6 +14,8 @@ from .const import API_BASE_URL
 from .exceptions import ApiError
 
 logger = logging.getLogger(__name__)
+
+RETRY_DELAY_SECONDS = 30
 
 
 class ApiNamespace(str, Enum):
@@ -62,8 +65,13 @@ class UHomeApi:
         return {"header": header, "payload": parameters}
 
     async def _async_make_request(self, **kwargs):
-        """Make an authenticated API request."""
+        """Make an authenticated API request, retrying once after an HTTP 500."""
         response = await self.auth.async_make_auth_request("POST", API_BASE_URL, **kwargs)
+        if response.status == 500:
+            response.release()
+            logger.warning("API returned 500, retrying once in %s seconds", RETRY_DELAY_SECONDS)
+            await asyncio.sleep(RETRY_DELAY_SECONDS)
+            response = await self.auth.async_make_auth_request("POST", API_BASE_URL, **kwargs)
         try:
             if response.status == 204:
                 return {}

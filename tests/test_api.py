@@ -1,10 +1,12 @@
 """Tests for UHomeApi — transport layer + endpoints."""
 
 import asyncio
+from unittest.mock import patch
 
 import aiohttp
 import pytest
 from aioresponses import aioresponses
+from yarl import URL
 
 from utec_client.api import UHomeApi
 from utec_client.auth import AbstractAuth
@@ -62,13 +64,27 @@ async def test_discover_devices_400_raises_api_error():
 
 
 @pytest.mark.asyncio
-async def test_discover_devices_500_raises_api_error():
+async def test_500_retries_once_after_30_seconds_and_returns_result():
     async with aiohttp.ClientSession() as session:
         api = UHomeApi(_FakeAuth(session))
-        with aioresponses() as mock:
+        with aioresponses() as mock, patch("asyncio.sleep") as sleep:
             mock.post(API_BASE_URL, status=500, body="Server Error")
-            with pytest.raises(ApiError):
+            mock.post(API_BASE_URL, payload={"ok": 1})
+            assert await api.discover_devices() == {"ok": 1}
+            sleep.assert_awaited_once_with(30)
+
+
+@pytest.mark.asyncio
+async def test_second_500_raises_api_error_without_third_attempt():
+    async with aiohttp.ClientSession() as session:
+        api = UHomeApi(_FakeAuth(session))
+        with aioresponses() as mock, patch("asyncio.sleep") as sleep:
+            mock.post(API_BASE_URL, status=500, body="Server Error", repeat=True)
+            with pytest.raises(ApiError) as exc:
                 await api.discover_devices()
+            assert exc.value.status_code == 500
+            assert len(mock.requests[("POST", URL(API_BASE_URL))]) == 2
+            sleep.assert_awaited_once_with(30)
 
 
 # --- Endpoint payload shapes (reads) ---
